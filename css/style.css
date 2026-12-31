@@ -78,6 +78,8 @@ body {
   width: 100%;
   height: auto;
   aspect-ratio: 800 / 500;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 
 .controls {
