@@ -1,0 +1,528 @@
+/**
+ * Modular, reusable game mechanic module:
+ * - Temperature cycles (CRYO / NOMINAL / THERMAL)
+ * - Collimator alignment (vertical position + beam tilt angle)
+ * - Parallel particle beams (emit, spread when unaligned, collide)
+ * - Moving icebergs (drift speed & size modulated by temperature)
+ * - Target apertures (charge up when aligned parallel beams pass through)
+ */
+
+const PLAY_LEFT = 20;
+const PLAY_RIGHT = 780;
+const PLAY_TOP = 100;
+const PLAY_BOTTOM = 480;
+
+export function createTemperatureCycle(config = {}) {
+  const minC = config.minC ?? -20;
+  const maxC = config.maxC ?? 40;
+  const period = config.period ?? 14; // seconds per full cycle
+
+  let timer = 0;
+
+  return {
+    value: (minC + maxC) / 2,
+    norm: 0.5,
+    phase: "NOMINAL",
+    minC,
+    maxC,
+
+    reset() {
+      timer = 0;
+      this.value = (minC + maxC) / 2;
+      this.norm = 0.5;
+      this.phase = "NOMINAL";
+    },
+
+    update(dt) {
+      timer += dt;
+      this.norm = 0.5 + 0.5 * Math.sin((timer / period) * Math.PI * 2);
+      this.value = minC + (maxC - minC) * this.norm;
+      if (this.norm < 0.33) this.phase = "CRYO";
+      else if (this.norm > 0.67) this.phase = "THERMAL";
+      else this.phase = "NOMINAL";
+    },
+
+    renderGauge(ctx, x, y, width = 150, height = 10) {
+      // Frame
+      ctx.fillStyle = "rgba(2, 6, 23, 0.85)";
+      ctx.fillRect(x - 2, y - 2, width + 4, height + 4);
+
+      // Stepped temperature gradient bar
+      const fillW = Math.round(width * this.norm);
+      ctx.fillStyle =
+        this.phase === "CRYO"
+          ? "#38bdf8"
+          : this.phase === "THERMAL"
+          ? "#fb7185"
+          : "#34d399";
+      ctx.fillRect(x, y, fillW, height);
+
+      // Marker notch
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(x + fillW - 1, y - 2, 2, height + 4);
+
+      ctx.font = "700 11px monospace";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillText(
+        `${Math.round(this.value)}°C ${this.phase}`,
+        x,
+        y - 5
+      );
+    },
+  };
+}
+
+export function createIceberg(spec) {
+  return {
+    x: spec.x,
+    baseY: spec.y,
+    y: spec.y,
+    baseW: spec.w ?? 26,
+    baseH: spec.h ?? 64,
+    w: spec.w ?? 26,
+    h: spec.h ?? 64,
+    speed: spec.speed ?? 70,
+    range: spec.range ?? 80,
+    phase: spec.phase ?? 0,
+    direction: spec.direction ?? 1,
+
+    update(dt, tempNorm) {
+      // Colder temperature (low tempNorm) -> slightly larger & faster icebergs
+      const sizeScale = 1.18 - tempNorm * 0.36;
+      const speedScale = 1.25 - tempNorm * 0.45;
+      this.w = Math.round(this.baseW * sizeScale);
+      this.h = Math.round(this.baseH * sizeScale);
+
+      this.phase += dt * (this.speed / Math.max(20, this.range)) * speedScale * this.direction;
+      this.y = this.baseY + Math.sin(this.phase) * this.range;
+
+      // Clamp to play area
+      this.y = Math.max(PLAY_TOP + 6, Math.min(PLAY_BOTTOM - this.h - 6, this.y));
+    },
+
+    render(ctx) {
+      const x = Math.round(this.x);
+      const y = Math.round(this.y);
+      // Contact shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+      ctx.fillRect(x + 3, y + 4, this.w, this.h);
+      // Main ice body
+      ctx.fillStyle = "#0ea5e9";
+      ctx.fillRect(x, y, this.w, this.h);
+      // Crisp frosty top & left highlight
+      ctx.fillStyle = "#e0f2fe";
+      ctx.fillRect(x + 2, y + 2, this.w - 4, 8);
+      ctx.fillStyle = "#bae6fd";
+      ctx.fillRect(x + 2, y + 10, 4, this.h - 16);
+      // Lower crystal shade
+      ctx.fillStyle = "#0369a1";
+      ctx.fillRect(x, y + this.h - 10, this.w, 10);
+    },
+  };
+}
+
+export function createTargetAperture(spec) {
+  return {
+    x: spec.x,
+    y: spec.y, // center Y of the slit opening
+    slitH: spec.slitH ?? 28,
+    charge: 0,
+    locked: false,
+    receiving: false,
+
+    reset() {
+      this.charge = 0;
+      this.locked = false;
+      this.receiving = false;
+    },
+
+    update(dt, hitIntensity) {
+      this.receiving = hitIntensity > 0;
+      if (this.locked) {
+        this.charge = 1;
+        return;
+      }
+      if (hitIntensity > 0) {
+        this.charge = Math.min(1, this.charge + dt * (0.42 + hitIntensity * 0.48));
+        if (this.charge >= 1) this.locked = true;
+      } else {
+        this.charge = Math.max(0, this.charge - dt * 0.14);
+      }
+    },
+
+    render(ctx, accent) {
+      const x = Math.round(this.x);
+      const top = Math.round(this.y - this.slitH / 2);
+      const bot = Math.round(this.y + this.slitH / 2);
+
+      // Upper & lower aperture jaws
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(x - 6, top - 16, 16, 16);
+      ctx.fillRect(x - 6, bot, 16, 16);
+      ctx.fillStyle = "#64748b";
+      ctx.fillRect(x - 6, top - 16, 16, 4);
+      ctx.fillRect(x - 6, bot + 12, 16, 4);
+
+      // Slit glow when receiving or locked
+      ctx.fillStyle = this.locked
+        ? "#34d399"
+        : this.receiving
+        ? accent
+        : "rgba(15, 23, 42, 0.85)";
+      ctx.fillRect(x - 2, top, 8, this.slitH);
+
+      // Charge meter bar to the right of the aperture
+      const barX = x + 14;
+      const barH = this.slitH + 20;
+      const barY = Math.round(this.y - barH / 2);
+      ctx.fillStyle = "rgba(2, 6, 23, 0.85)";
+      ctx.fillRect(barX, barY, 8, barH);
+      const fillH = Math.round(barH * this.charge);
+      ctx.fillStyle = this.locked ? "#34d399" : accent;
+      ctx.fillRect(barX + 1, barY + barH - fillH, 6, fillH);
+    },
+  };
+}
+
+/**
+ * Full self-contained collimator mechanic instance for a level.
+ */
+export function createCollimatorMechanic(config) {
+  const beamCount = config.beamCount ?? 3;
+  const beamSpacing = config.beamSpacing ?? 64;
+  const collimatorX = 112;
+  const emitterX = 52;
+  const apertureX = 720;
+
+  const tempCycle = createTemperatureCycle(config.temperature);
+  let icebergs = [];
+  let apertures = [];
+  let particles = [];
+  let beamLines = [];
+
+  // Collimator state controlled by keyboard or mouse
+  const collimator = {
+    x: collimatorX,
+    y: 290, // center Y
+    angle: 0, // radians, 0 = perfectly parallel horizontal
+    targetY: 290,
+    targetAngle: 0,
+    h: (beamCount - 1) * beamSpacing + 56,
+  };
+
+  let draggingCollimator = false;
+  let allLocked = false;
+  let completedHandled = false;
+  let alignedScore = 0; // 0..1
+
+  const spawnSpark = (x, y, color) => {
+    particles.push({
+      x,
+      y,
+      vx: -30 - Math.random() * 60,
+      vy: (Math.random() - 0.5) * 90,
+      life: 0.25,
+      maxLife: 0.25,
+      color,
+    });
+  };
+
+  const reset = () => {
+    tempCycle.reset();
+    collimator.y = 290;
+    collimator.angle = 0.08 * (config.id % 2 === 0 ? -1 : 1);
+    collimator.targetY = collimator.y;
+    collimator.targetAngle = collimator.angle;
+    draggingCollimator = false;
+    allLocked = false;
+    completedHandled = false;
+    particles = [];
+    beamLines = [];
+
+    icebergs = (config.icebergs || []).map(createIceberg);
+    apertures = Array.from({ length: beamCount }, (_, i) => {
+      const offset = (i - (beamCount - 1) / 2) * beamSpacing;
+      return createTargetAperture({
+        x: apertureX,
+        y: 290 + offset,
+        slitH: config.slitH ?? 30,
+      });
+    });
+  };
+
+  const update = (dt, game) => {
+    tempCycle.update(dt);
+
+    // Keyboard controls for collimator alignment:
+    // W/S or ArrowUp/ArrowDown: vertical position
+    // A/D or ArrowLeft/ArrowRight: tilt angle
+    const moveSpeed = (game.input && game.input.sprint ? 230 : 155);
+    const tiltSpeed = (game.input && game.input.sprint ? 0.55 : 0.32);
+
+    if (game.input) {
+      if (game.input.up) collimator.y -= moveSpeed * dt;
+      if (game.input.down) collimator.y += moveSpeed * dt;
+      if (game.input.left) collimator.angle -= tiltSpeed * dt;
+      if (game.input.right) collimator.angle += tiltSpeed * dt;
+
+      // Mouse drag or click near the collimator rail
+      const click = game.input.consumeClick();
+      if (click && click.y >= PLAY_TOP && click.y <= PLAY_BOTTOM) {
+        if (click.x <= collimator.x + 140) {
+          collimator.y = click.y;
+        } else {
+          // Aim angle toward clicked point
+          const dy = click.y - collimator.y;
+          const dx = Math.max(80, click.x - collimator.x);
+          collimator.angle = Math.atan2(dy, dx);
+        }
+      }
+
+      if (game.input.pointer.inside) {
+        const { x: mx, y: my } = game.input.pointer;
+        const nearRail =
+          Math.abs(mx - collimator.x) < 28 &&
+          Math.abs(my - collimator.y) < collimator.h / 2 + 12;
+        game.canvas.style.cursor = nearRail ? "ns-resize" : "crosshair";
+      }
+    }
+
+    // Clamp collimator position & angle
+    const halfH = collimator.h / 2;
+    collimator.y = Math.max(
+      PLAY_TOP + halfH - 12,
+      Math.min(PLAY_BOTTOM - halfH + 12, collimator.y)
+    );
+    collimator.angle = Math.max(-0.22, Math.min(0.22, collimator.angle));
+
+    // Alignment quality (1.0 when perfectly horizontal & centered near y=290)
+    const angleErr = Math.abs(collimator.angle) / 0.22;
+    const posErr = Math.abs(collimator.y - 290) / 80;
+    alignedScore = Math.max(0, 1 - angleErr * 0.7 - posErr * 0.3);
+
+    // Update moving icebergs
+    for (const ice of icebergs) {
+      ice.update(dt, tempCycle.norm);
+    }
+
+    // Reset per-frame aperture hit accumulators
+    const hitScores = new Array(apertures.length).fill(0);
+    beamLines = [];
+
+    // Trace parallel particle beams from collimator slits
+    for (let i = 0; i < beamCount; i++) {
+      const offset = (i - (beamCount - 1) / 2) * beamSpacing;
+      const startX = collimator.x + 12;
+      const startY = collimator.y + offset;
+      const slope = Math.tan(collimator.angle);
+
+      let endX = PLAY_RIGHT - 4;
+      let endY = startY + slope * (endX - startX);
+      let blocked = false;
+      let hitApertureIndex = -1;
+
+      // Step along the ray in 8px increments for crisp collision checks
+      for (let rx = startX; rx <= PLAY_RIGHT - 4; rx += 8) {
+        const ry = startY + slope * (rx - startX);
+        if (ry <= PLAY_TOP + 2 || ry >= PLAY_BOTTOM - 2) {
+          endX = rx;
+          endY = ry;
+          blocked = true;
+          break;
+        }
+
+        // Check iceberg collision
+        const hitIce = icebergs.find(
+          (ice) =>
+            rx >= ice.x &&
+            rx <= ice.x + ice.w &&
+            ry >= ice.y &&
+            ry <= ice.y + ice.h
+        );
+        if (hitIce) {
+          endX = rx;
+          endY = ry;
+          blocked = true;
+          if (Math.random() < 0.35) spawnSpark(rx, ry, "#bae6fd");
+          break;
+        }
+
+        // Check target aperture slit
+        if (rx >= apertureX - 4 && rx <= apertureX + 6) {
+          const apIndex = apertures.findIndex(
+            (ap) => Math.abs(ry - ap.y) <= ap.slitH / 2
+          );
+          if (apIndex !== -1) {
+            endX = apertureX + 4;
+            endY = ry;
+            hitApertureIndex = apIndex;
+            const intensity = 0.55 + alignedScore * 0.45;
+            hitScores[apIndex] = Math.max(hitScores[apIndex], intensity);
+            if (Math.random() < 0.3) spawnSpark(endX, ry, "#34d399");
+            break;
+          }
+        }
+      }
+
+      beamLines.push({
+        startX,
+        startY,
+        endX,
+        endY,
+        blocked,
+        hit: hitApertureIndex !== -1,
+      });
+    }
+
+    // Update target apertures
+    for (let i = 0; i < apertures.length; i++) {
+      const wasLocked = apertures[i].locked;
+      apertures[i].update(dt, hitScores[i]);
+      if (!wasLocked && apertures[i].locked) {
+        game.addScore(150);
+      }
+    }
+
+    allLocked = apertures.every((ap) => ap.locked);
+    if (allLocked && !completedHandled) {
+      completedHandled = true;
+      game.addScore(300);
+    }
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+  };
+
+  const render = (ctx, accent, time) => {
+    // 1. Source emitter rail on the far left
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(emitterX - 10, PLAY_TOP + 24, 16, PLAY_BOTTOM - PLAY_TOP - 48);
+    ctx.fillStyle = accent;
+    ctx.fillRect(emitterX - 2, PLAY_TOP + 28, 4, PLAY_BOTTOM - PLAY_TOP - 56);
+
+    // 2. Parallel particle beams
+    for (const b of beamLines) {
+      // Soft outer glow
+      ctx.strokeStyle = b.hit
+        ? "rgba(52, 211, 153, 0.35)"
+        : alignedScore > 0.7
+        ? "rgba(56, 189, 248, 0.32)"
+        : "rgba(251, 191, 36, 0.25)";
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(b.startX, b.startY);
+      ctx.lineTo(b.endX, b.endY);
+      ctx.stroke();
+
+      // Core beam
+      ctx.strokeStyle = b.hit
+        ? "#34d399"
+        : alignedScore > 0.7
+        ? accent
+        : "#fbbf24";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(b.startX, b.startY);
+      ctx.lineTo(b.endX, b.endY);
+      ctx.stroke();
+
+      // Animated traveling pixel pulses along the beam
+      const len = Math.hypot(b.endX - b.startX, b.endY - b.startY);
+      if (len > 12) {
+        for (let d = ((time * 220) % 44); d < len; d += 44) {
+          const t = d / len;
+          const px = Math.round(b.startX + (b.endX - b.startX) * t);
+          const py = Math.round(b.startY + (b.endY - b.startY) * t);
+          ctx.fillStyle = "#f8fafc";
+          ctx.fillRect(px - 2, py - 2, 4, 4);
+        }
+      }
+    }
+
+    // 3. Collimator assembly with slit openings
+    const cx = Math.round(collimator.x);
+    const cy = Math.round(collimator.y);
+    const halfH = Math.round(collimator.h / 2);
+
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(cx - 10, cy - halfH, 20, collimator.h);
+    ctx.fillStyle = "#64748b";
+    ctx.fillRect(cx - 10, cy - halfH, 20, 6);
+    ctx.fillRect(cx - 10, cy + halfH - 6, 20, 6);
+
+    // Draw individual collimator slits
+    for (let i = 0; i < beamCount; i++) {
+      const offset = (i - (beamCount - 1) / 2) * beamSpacing;
+      const sy = Math.round(cy + offset);
+      ctx.fillStyle = alignedScore > 0.75 ? "#34d399" : accent;
+      ctx.fillRect(cx - 10, sy - 6, 20, 12);
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(cx + 6, sy - 2, 4, 4);
+    }
+
+    // 4. Moving icebergs
+    for (const ice of icebergs) {
+      ice.render(ctx);
+    }
+
+    // 5. Target apertures
+    for (const ap of apertures) {
+      ap.render(ctx, accent);
+    }
+
+    // 6. Spark / frost particles
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), 4, 4);
+    }
+    ctx.globalAlpha = 1;
+
+    // 7. Temperature cycle gauge in sky header area
+    tempCycle.renderGauge(ctx, 325, 34, 150, 10);
+
+    // 8. Completion banner when all apertures lock
+    if (allLocked) {
+      ctx.fillStyle = "rgba(2, 6, 23, 0.82)";
+      ctx.fillRect(240, 240, 320, 68);
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(240, 240, 320, 68);
+      ctx.fillStyle = "#34d399";
+      ctx.font = "700 20px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("APERTURES LOCKED!", 400, 270);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "400 13px monospace";
+      ctx.fillText("Press SPACE or Next Level", 400, 294);
+    }
+  };
+
+  return {
+    reset,
+    update,
+    render,
+    get isComplete() {
+      return allLocked;
+    },
+    get alignment() {
+      return alignedScore;
+    },
+    get lockedCount() {
+      return apertures.filter((a) => a.locked).length;
+    },
+    get totalApertures() {
+      return apertures.length;
+    },
+    get temperature() {
+      return tempCycle;
+    },
+  };
+}
