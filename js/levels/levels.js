@@ -171,6 +171,7 @@ export const LEVELS = [
     beamSpacing: 62,
     slitH: 30,
     timeLimit: 55,
+    hazard: { enabled: true, drainRate: 14, recoverRate: 10 },
     temperature: { minC: -15, maxC: 32, period: 14 },
     icebergs: [
       { x: 310, y: 225, w: 26, h: 64, speed: 58, range: 95, phase: 0.3 },

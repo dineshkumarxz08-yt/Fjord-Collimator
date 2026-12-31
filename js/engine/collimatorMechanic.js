@@ -259,6 +259,12 @@ export function createCollimatorMechanic(config) {
   let timeRemaining = timeLimit;
   let lastTimeBonus = 0;
 
+  // Optional advanced hazard: thermal overload when beams are blocked
+  const hazardCfg = config.hazard || { enabled: false };
+  let integrity = 100; // 0..100%
+  let failReason = ""; // "TIME" | "OVERLOAD" | ""
+  let blockedBeamCount = 0;
+
   const spawnSpark = (x, y, color) => {
     particles.push({
       x,
@@ -283,6 +289,9 @@ export function createCollimatorMechanic(config) {
     completedHandled = false;
     timeRemaining = timeLimit;
     lastTimeBonus = 0;
+    integrity = 100;
+    failReason = "";
+    blockedBeamCount = 0;
     particles = [];
     beamLines = [];
 
@@ -305,6 +314,7 @@ export function createCollimatorMechanic(config) {
       timeRemaining = Math.max(0, timeRemaining - dt);
       if (timeRemaining <= 0) {
         failed = true;
+        failReason = "TIME";
       }
     }
 
@@ -464,6 +474,23 @@ export function createCollimatorMechanic(config) {
       }
     }
 
+    // Optional thermal overload hazard: blocked beams drain integrity slowly
+    blockedBeamCount = beamLines.filter((b) => b.blocked).length;
+    if (hazardCfg.enabled && !allLocked && !failed) {
+      if (blockedBeamCount > 0) {
+        const thermalMult = tempCycle.phase === "THERMAL" ? 1.25 : 0.85;
+        const drain = (hazardCfg.drainRate ?? 14) * thermalMult * (blockedBeamCount / beamCount);
+        integrity = Math.max(0, integrity - drain * dt);
+        if (integrity <= 0) {
+          failed = true;
+          failReason = "OVERLOAD";
+        }
+      } else {
+        const recover = hazardCfg.recoverRate ?? 10;
+        integrity = Math.min(100, integrity + recover * dt);
+      }
+    }
+
     allLocked = apertures.every((ap) => ap.locked);
     if (allLocked && !completedHandled) {
       completedHandled = true;
@@ -573,12 +600,34 @@ export function createCollimatorMechanic(config) {
     // 7. Temperature cycle gauge in sky header area
     tempCycle.renderGauge(ctx, 325, 34, 150, 10);
 
-    // 7b. Optional timer readout
+    // 7b. Optional timer readout & integrity hazard bar
     if (timeLimit !== null) {
       ctx.fillStyle = timeRemaining <= 10 ? "#fb7185" : "#e2e8f0";
       ctx.font = "700 13px monospace";
       ctx.textAlign = "right";
       ctx.fillText(`TIME ${Math.ceil(timeRemaining)}s`, 778, 54);
+    }
+
+    if (hazardCfg.enabled) {
+      const ix = 505;
+      const iy = 34;
+      const iw = 110;
+      const ih = 10;
+      const low = integrity < 40;
+      ctx.fillStyle = "rgba(2, 6, 23, 0.85)";
+      ctx.fillRect(ix - 2, iy - 2, iw + 4, ih + 4);
+      ctx.fillStyle = low
+        ? Math.sin(time * 12) > 0
+          ? "#fb7185"
+          : "#ef4444"
+        : blockedBeamCount > 0
+        ? "#fbbf24"
+        : "#34d399";
+      ctx.fillRect(ix, iy, Math.round((iw * integrity) / 100), ih);
+      ctx.font = "700 11px monospace";
+      ctx.textAlign = "left";
+      ctx.fillStyle = low ? "#fb7185" : "#e2e8f0";
+      ctx.fillText(`INTEGRITY ${Math.round(integrity)}%`, ix, iy - 5);
     }
 
     // 8. Win / Lose overlay banners
@@ -611,7 +660,11 @@ export function createCollimatorMechanic(config) {
       ctx.fillStyle = "#fb7185";
       ctx.font = "700 20px monospace";
       ctx.textAlign = "center";
-      ctx.fillText("TIME EXPIRED", 400, 264);
+      ctx.fillText(
+        failReason === "OVERLOAD" ? "SYSTEM OVERLOAD" : "TIME EXPIRED",
+        400,
+        264
+      );
       ctx.fillStyle = "#e2e8f0";
       ctx.font = "400 13px monospace";
       ctx.fillText("Press R or Restart to try again", 400, 290);
