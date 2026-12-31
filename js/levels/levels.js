@@ -89,6 +89,11 @@ function createLevel(config) {
         22,
         54
       );
+
+      // 5. Optional guided instruction banner (used in Level 1 tutorial)
+      if (config.renderGuide) {
+        config.renderGuide(ctx, game, mechanic, time);
+      }
     },
 
     destroy() {},
@@ -98,27 +103,64 @@ function createLevel(config) {
 export const LEVELS = [
   createLevel({
     id: 1,
-    name: "Meadow",
+    name: "Glacier Research Station",
     beamCount: 2,
-    beamSpacing: 84,
-    slitH: 38,
-    temperature: { minC: -10, maxC: 30, period: 16 },
+    beamSpacing: 88,
+    slitH: 48,
+    temperature: { minC: -5, maxC: 20, period: 22 },
     icebergs: [
-      { x: 340, y: 240, w: 26, h: 64, speed: 45, range: 95, phase: 0 },
+      { x: 380, y: 250, w: 24, h: 52, speed: 30, range: 70, phase: 0 },
     ],
     theme: {
-      sky: ["#102a43", "#1e3a5f", "#2b5972", "#477f85"],
-      horizon: "#164e3d",
-      floorA: "#24593f",
-      floorB: "#1f4f38",
-      floorDetail: "#327352",
-      pathA: "#3b5249",
-      pathB: "#334740",
-      pathEdge: "#263630",
-      wallBase: "#365314",
-      wallTop: "#4d7c0f",
-      wallShade: "#1a2e05",
-      accent: "#34d399",
+      sky: ["#0c2340", "#163b63", "#235784", "#4a8ab5"],
+      horizon: "#c7e5f5",
+      floorA: "#1c4a63",
+      floorB: "#184057",
+      floorDetail: "#2d6a8c",
+      pathA: "#4c7a94",
+      pathB: "#426c85",
+      pathEdge: "#2d4e63",
+      wallBase: "#475569",
+      wallTop: "#cbd5e1",
+      wallShade: "#1e293b",
+      accent: "#38bdf8",
+    },
+    renderGuide(ctx, game, mechanic) {
+      const state = mechanic.getState();
+      let msg = "";
+      let badge = "GUIDE";
+
+      if (state.levelStatus === "COMPLETE") {
+        badge = "DONE";
+        msg = "Station online! Press SPACE or Next Level to continue.";
+      } else if (state.collimatorState === "MISALIGNED") {
+        badge = "STEP 1";
+        msg = "Press W/S or A/D (or click inside the arena) to level the parallel beams.";
+      } else if (state.collimatorState === "PARTIAL") {
+        badge = "STEP 2";
+        msg = "Almost aligned! Fine-tune the tilt until the beams glow cyan.";
+      } else {
+        badge = "STEP 3";
+        msg = "Hold steady between the slow iceberg drifts to fill both apertures.";
+      }
+
+      const barW = 620;
+      const barX = Math.round((game.width - barW) / 2);
+      const barY = 442;
+      ctx.fillStyle = "rgba(2, 6, 23, 0.86)";
+      ctx.fillRect(barX, barY, barW, 30);
+      ctx.strokeStyle = state.levelStatus === "COMPLETE" ? "#34d399" : "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(barX, barY, barW, 30);
+
+      ctx.fillStyle = state.levelStatus === "COMPLETE" ? "#34d399" : "#38bdf8";
+      ctx.font = "700 12px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(badge, barX + 12, barY + 19);
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "400 12px monospace";
+      ctx.fillText(msg, barX + 76, barY + 19);
     },
   }),
   createLevel({
