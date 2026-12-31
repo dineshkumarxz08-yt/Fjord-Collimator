@@ -12,6 +12,24 @@ const PLAY_RIGHT = 780;
 const PLAY_TOP = 100;
 const PLAY_BOTTOM = 480;
 
+export function rectOverlap(a, b) {
+  return (
+    a.x < b.x + b.w &&
+    a.x + a.w > b.x &&
+    a.y < b.y + b.h &&
+    a.y + a.h > b.y
+  );
+}
+
+export function pointInBounds(x, y, bounds) {
+  return (
+    x >= bounds.left &&
+    x <= bounds.right &&
+    y >= bounds.top &&
+    y <= bounds.bottom
+  );
+}
+
 export function createTemperatureCycle(config = {}) {
   const minC = config.minC ?? -20;
   const maxC = config.maxC ?? 40;
@@ -86,13 +104,23 @@ export function createIceberg(spec) {
     range: spec.range ?? 80,
     phase: spec.phase ?? 0,
     direction: spec.direction ?? 1,
+    state: "DRIFTING",
+    hitByBeam: false,
 
     update(dt, tempNorm) {
+      this.hitByBeam = false;
       // Colder temperature (low tempNorm) -> slightly larger & faster icebergs
       const sizeScale = 1.18 - tempNorm * 0.36;
       const speedScale = 1.25 - tempNorm * 0.45;
       this.w = Math.round(this.baseW * sizeScale);
       this.h = Math.round(this.baseH * sizeScale);
+
+      this.state =
+        tempNorm < 0.33
+          ? "CRYO_FAST"
+          : tempNorm > 0.67
+          ? "THERMAL_SLOW"
+          : "DRIFTING";
 
       this.phase += dt * (this.speed / Math.max(20, this.range)) * speedScale * this.direction;
       this.y = this.baseY + Math.sin(this.phase) * this.range;
@@ -108,7 +136,7 @@ export function createIceberg(spec) {
       ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
       ctx.fillRect(x + 3, y + 4, this.w, this.h);
       // Main ice body
-      ctx.fillStyle = "#0ea5e9";
+      ctx.fillStyle = this.hitByBeam ? "#38bdf8" : "#0ea5e9";
       ctx.fillRect(x, y, this.w, this.h);
       // Crisp frosty top & left highlight
       ctx.fillStyle = "#e0f2fe";
@@ -118,6 +146,12 @@ export function createIceberg(spec) {
       // Lower crystal shade
       ctx.fillStyle = "#0369a1";
       ctx.fillRect(x, y + this.h - 10, this.w, 10);
+      // Outline pulse when blocking a beam
+      if (this.hitByBeam) {
+        ctx.strokeStyle = "#e0f2fe";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x - 1, y - 1, this.w + 2, this.h + 2);
+      }
     },
   };
 }
@@ -130,24 +164,29 @@ export function createTargetAperture(spec) {
     charge: 0,
     locked: false,
     receiving: false,
+    state: "EMPTY",
 
     reset() {
       this.charge = 0;
       this.locked = false;
       this.receiving = false;
+      this.state = "EMPTY";
     },
 
-    update(dt, hitIntensity) {
+    update(dt, hitIntensity, hitJaw = false) {
       this.receiving = hitIntensity > 0;
       if (this.locked) {
         this.charge = 1;
+        this.state = "LOCKED";
         return;
       }
       if (hitIntensity > 0) {
         this.charge = Math.min(1, this.charge + dt * (0.42 + hitIntensity * 0.48));
+        this.state = this.charge >= 1 ? "LOCKED" : "CHARGING";
         if (this.charge >= 1) this.locked = true;
       } else {
         this.charge = Math.max(0, this.charge - dt * 0.14);
+        this.state = hitJaw ? "BLOCKED" : this.charge > 0 ? "CHARGING" : "EMPTY";
       }
     },
 
@@ -254,25 +293,32 @@ export function createCollimatorMechanic(config) {
   const update = (dt, game) => {
     tempCycle.update(dt);
 
+    // Ignore input modifications once level is complete
+    const activeBounds = {
+      left: PLAY_LEFT,
+      right: PLAY_RIGHT,
+      top: PLAY_TOP,
+      bottom: PLAY_BOTTOM,
+    };
+
     // Keyboard controls for collimator alignment:
     // W/S or ArrowUp/ArrowDown: vertical position
     // A/D or ArrowLeft/ArrowRight: tilt angle
-    const moveSpeed = (game.input && game.input.sprint ? 230 : 155);
-    const tiltSpeed = (game.input && game.input.sprint ? 0.55 : 0.32);
+    const moveSpeed = game.input && game.input.sprint ? 230 : 155;
+    const tiltSpeed = game.input && game.input.sprint ? 0.55 : 0.32;
 
-    if (game.input) {
+    if (game.input && !allLocked) {
       if (game.input.up) collimator.y -= moveSpeed * dt;
       if (game.input.down) collimator.y += moveSpeed * dt;
       if (game.input.left) collimator.angle -= tiltSpeed * dt;
       if (game.input.right) collimator.angle += tiltSpeed * dt;
 
-      // Mouse drag or click near the collimator rail
+      // Validated mouse click inside the active play area
       const click = game.input.consumeClick();
-      if (click && click.y >= PLAY_TOP && click.y <= PLAY_BOTTOM) {
+      if (click && pointInBounds(click.x, click.y, activeBounds)) {
         if (click.x <= collimator.x + 140) {
           collimator.y = click.y;
         } else {
-          // Aim angle toward clicked point
           const dy = click.y - collimator.y;
           const dx = Math.max(80, click.x - collimator.x);
           collimator.angle = Math.atan2(dy, dx);
@@ -286,6 +332,8 @@ export function createCollimatorMechanic(config) {
           Math.abs(my - collimator.y) < collimator.h / 2 + 12;
         game.canvas.style.cursor = nearRail ? "ns-resize" : "crosshair";
       }
+    } else if (game.input) {
+      game.input.consumeClick();
     }
 
     // Clamp collimator position & angle
@@ -308,6 +356,7 @@ export function createCollimatorMechanic(config) {
 
     // Reset per-frame aperture hit accumulators
     const hitScores = new Array(apertures.length).fill(0);
+    const jawHits = new Array(apertures.length).fill(false);
     beamLines = [];
 
     // Trace parallel particle beams from collimator slits
@@ -322,7 +371,7 @@ export function createCollimatorMechanic(config) {
       let blocked = false;
       let hitApertureIndex = -1;
 
-      // Step along the ray in 8px increments for crisp collision checks
+      // Step along the ray in 8px increments for crisp sprite collision checks
       for (let rx = startX; rx <= PLAY_RIGHT - 4; rx += 8) {
         const ry = startY + slope * (rx - startX);
         if (ry <= PLAY_TOP + 2 || ry >= PLAY_BOTTOM - 2) {
@@ -332,7 +381,7 @@ export function createCollimatorMechanic(config) {
           break;
         }
 
-        // Check iceberg collision
+        // Check iceberg sprite collision
         const hitIce = icebergs.find(
           (ice) =>
             rx >= ice.x &&
@@ -341,6 +390,7 @@ export function createCollimatorMechanic(config) {
             ry <= ice.y + ice.h
         );
         if (hitIce) {
+          hitIce.hitByBeam = true;
           endX = rx;
           endY = ry;
           blocked = true;
@@ -348,8 +398,8 @@ export function createCollimatorMechanic(config) {
           break;
         }
 
-        // Check target aperture slit
-        if (rx >= apertureX - 4 && rx <= apertureX + 6) {
+        // Check target aperture slit vs metal jaw collision
+        if (rx >= apertureX - 6 && rx <= apertureX + 8) {
           const apIndex = apertures.findIndex(
             (ap) => Math.abs(ry - ap.y) <= ap.slitH / 2
           );
@@ -357,9 +407,24 @@ export function createCollimatorMechanic(config) {
             endX = apertureX + 4;
             endY = ry;
             hitApertureIndex = apIndex;
-            const intensity = 0.55 + alignedScore * 0.45;
+            // Require minimum alignment quality to charge an aperture
+            const intensity = alignedScore >= 0.25 ? 0.55 + alignedScore * 0.45 : 0;
             hitScores[apIndex] = Math.max(hitScores[apIndex], intensity);
-            if (Math.random() < 0.3) spawnSpark(endX, ry, "#34d399");
+            if (Math.random() < 0.3) {
+              spawnSpark(endX, ry, intensity > 0 ? "#34d399" : "#fbbf24");
+            }
+            break;
+          }
+
+          const jawIndex = apertures.findIndex(
+            (ap) => Math.abs(ry - ap.y) <= ap.slitH / 2 + 16
+          );
+          if (jawIndex !== -1) {
+            jawHits[jawIndex] = true;
+            endX = apertureX - 6;
+            endY = ry;
+            blocked = true;
+            if (Math.random() < 0.3) spawnSpark(endX, ry, "#fbbf24");
             break;
           }
         }
@@ -375,10 +440,10 @@ export function createCollimatorMechanic(config) {
       });
     }
 
-    // Update target apertures
+    // Update target apertures with validated hit intensity & jaw-block state
     for (let i = 0; i < apertures.length; i++) {
       const wasLocked = apertures[i].locked;
-      apertures[i].update(dt, hitScores[i]);
+      apertures[i].update(dt, hitScores[i], jawHits[i]);
       if (!wasLocked && apertures[i].locked) {
         game.addScore(150);
       }
@@ -509,6 +574,27 @@ export function createCollimatorMechanic(config) {
     reset,
     update,
     render,
+    getState() {
+      return {
+        levelStatus: allLocked ? "COMPLETE" : "ACTIVE",
+        collimatorState:
+          alignedScore >= 0.75
+            ? "ALIGNED"
+            : alignedScore >= 0.25
+            ? "PARTIAL"
+            : "MISALIGNED",
+        temperaturePhase: tempCycle.phase,
+        temperatureC: Math.round(tempCycle.value),
+        apertures: apertures.map((ap) => ({
+          state: ap.state,
+          charge: Number(ap.charge.toFixed(2)),
+        })),
+        icebergs: icebergs.map((ice) => ({
+          state: ice.state,
+          hitByBeam: ice.hitByBeam,
+        })),
+      };
+    },
     get isComplete() {
       return allLocked;
     },
