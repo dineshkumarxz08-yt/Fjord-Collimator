@@ -232,6 +232,10 @@ export const LEVELS = [
       { x: 270, y: 215, w: 28, h: 68, speed: 74, range: 102, phase: 0 },
       { x: 445, y: 265, w: 28, h: 68, speed: 78, range: 105, phase: 1.9, direction: -1 },
     ],
+    vents: [
+      { x: 355, w: 38, h: 250, period: 7, activeDuty: 0.45, phase: 0 },
+      { x: 565, w: 38, h: 220, period: 6, activeDuty: 0.4, phase: 2.5 },
+    ],
     theme: {
       sky: ["#2c120d", "#4a1f16", "#7c321d", "#b4532a"],
       horizon: "#4b1f14",

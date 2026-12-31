@@ -156,6 +156,56 @@ export function createIceberg(spec) {
   };
 }
 
+export function createThermalVent(spec) {
+  let timer = spec.phase ?? 0;
+  const period = spec.period ?? 6;
+  const activeDuty = spec.activeDuty ?? 0.45;
+  return {
+    x: spec.x,
+    y: PLAY_BOTTOM - (spec.h ?? 160),
+    w: spec.w ?? 36,
+    h: spec.h ?? 160,
+    active: false,
+    intensity: 0,
+    hitByBeam: false,
+
+    update(dt) {
+      this.hitByBeam = false;
+      timer = (timer + dt) % period;
+      const frac = timer / period;
+      this.active = frac < activeDuty;
+      this.intensity = this.active
+        ? Math.sin((frac / activeDuty) * Math.PI)
+        : 0;
+    },
+
+    render(ctx, time) {
+      const x = Math.round(this.x);
+      // Vent grate on floor
+      ctx.fillStyle = "#44403c";
+      ctx.fillRect(x, PLAY_BOTTOM - 10, this.w, 10);
+      ctx.fillStyle = this.active ? "#fb923c" : "#78716c";
+      ctx.fillRect(x + 4, PLAY_BOTTOM - 8, this.w - 8, 4);
+
+      // Rising steam/thermal plume when active
+      if (this.intensity > 0.05) {
+        const plumeH = Math.round(this.h * (0.55 + this.intensity * 0.45));
+        const topY = PLAY_BOTTOM - plumeH;
+        ctx.fillStyle = `rgba(251, 146, 60, ${(0.12 + this.intensity * 0.22).toFixed(2)})`;
+        ctx.fillRect(x + 2, topY, this.w - 4, plumeH - 8);
+
+        // Rising pixel steam flecks
+        ctx.fillStyle = "rgba(254, 215, 170, 0.55)";
+        for (let i = 0; i < 4; i++) {
+          const sy = PLAY_BOTTOM - 16 - (((time * 90 + i * 38) % Math.max(20, plumeH - 16)));
+          const sx = x + 6 + ((i * 11) % Math.max(8, this.w - 12));
+          ctx.fillRect(Math.round(sx), Math.round(sy), 4, 4);
+        }
+      }
+    },
+  };
+}
+
 export function createTargetAperture(spec) {
   return {
     x: spec.x,
@@ -236,6 +286,7 @@ export function createCollimatorMechanic(config) {
 
   const tempCycle = createTemperatureCycle(config.temperature);
   let icebergs = [];
+  let vents = [];
   let apertures = [];
   let particles = [];
   let beamLines = [];
@@ -296,6 +347,7 @@ export function createCollimatorMechanic(config) {
     beamLines = [];
 
     icebergs = (config.icebergs || []).map(createIceberg);
+    vents = (config.vents || []).map(createThermalVent);
     apertures = Array.from({ length: beamCount }, (_, i) => {
       const offset = (i - (beamCount - 1) / 2) * beamSpacing;
       return createTargetAperture({
@@ -374,9 +426,12 @@ export function createCollimatorMechanic(config) {
     const posErr = Math.abs(collimator.y - 290) / 80;
     alignedScore = Math.max(0, 1 - angleErr * 0.7 - posErr * 0.3);
 
-    // Update moving icebergs
+    // Update moving icebergs & thermal vents
     for (const ice of icebergs) {
       ice.update(dt, tempCycle.norm);
+    }
+    for (const vent of vents) {
+      vent.update(dt);
     }
 
     // Reset per-frame aperture hit accumulators
@@ -404,6 +459,19 @@ export function createCollimatorMechanic(config) {
           endY = ry;
           blocked = true;
           break;
+        }
+
+        // Check active thermal vent plume (causes mild refraction sparks)
+        const hitVent = vents.find(
+          (v) =>
+            v.active &&
+            rx >= v.x &&
+            rx <= v.x + v.w &&
+            ry >= PLAY_BOTTOM - Math.round(v.h * (0.55 + v.intensity * 0.45))
+        );
+        if (hitVent) {
+          hitVent.hitByBeam = true;
+          if (Math.random() < 0.25) spawnSpark(rx, ry, "#fdba74");
         }
 
         // Check iceberg sprite collision
@@ -577,6 +645,11 @@ export function createCollimatorMechanic(config) {
       ctx.fillRect(cx - 10, sy - 6, 20, 12);
       ctx.fillStyle = "#f8fafc";
       ctx.fillRect(cx + 6, sy - 2, 4, 4);
+    }
+
+    // 3b. Thermal vents (underneath beams/icebergs)
+    for (const vent of vents) {
+      vent.render(ctx, time);
     }
 
     // 4. Moving icebergs
