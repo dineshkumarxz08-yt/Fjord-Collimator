@@ -276,6 +276,10 @@ levelManager.unlockedCount = save.unlockedCount;
 menuBestScore.textContent = `Best Score: ${save.bestScore}`;
 settingGuides.checked = save.settings.showGuides;
 settingFps.checked = save.settings.showFps;
+settingMusic.checked = save.settings.musicEnabled;
+settingMusicVol.value = String(save.settings.musicVolume);
+settingSfx.checked = save.settings.sfxEnabled;
+settingSfxVol.value = String(save.settings.sfxVolume);
 hudFpsGroup.style.display = save.settings.showFps ? "flex" : "none";
 
 function showScreen(name) {

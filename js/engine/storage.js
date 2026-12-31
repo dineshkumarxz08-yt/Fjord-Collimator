@@ -7,6 +7,10 @@ const DEFAULT_SAVE = {
   settings: {
     showGuides: true,
     showFps: true,
+    musicEnabled: true,
+    sfxEnabled: true,
+    musicVolume: 0.3,
+    sfxVolume: 0.55,
   },
 };
 
@@ -22,6 +26,10 @@ export function loadSave() {
       settings: {
         showGuides: parsed.settings?.showGuides !== false,
         showFps: parsed.settings?.showFps !== false,
+        musicEnabled: parsed.settings?.musicEnabled !== false,
+        sfxEnabled: parsed.settings?.sfxEnabled !== false,
+        musicVolume: parsed.settings?.musicVolume ?? 0.3,
+        sfxVolume: parsed.settings?.sfxVolume ?? 0.55,
       },
     };
   } catch {
