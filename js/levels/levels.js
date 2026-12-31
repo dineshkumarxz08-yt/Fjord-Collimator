@@ -341,15 +341,22 @@ export const LEVELS = [
   }),
   createLevel({
     id: 5,
-    name: "Summit",
+    name: "Grand Fjord Challenge",
     beamCount: 4,
-    beamSpacing: 54,
+    beamSpacing: 52,
     slitH: 22,
-    temperature: { minC: -30, maxC: 45, period: 8 },
+    timeLimit: 48,
+    hazard: { enabled: true, drainRate: 22, recoverRate: 8 },
+    temperature: { minC: -30, maxC: 46, period: 8 },
     icebergs: [
-      { x: 250, y: 220, w: 26, h: 64, speed: 95, range: 115, phase: 0 },
-      { x: 390, y: 260, w: 28, h: 68, speed: 105, range: 110, phase: 1.5, direction: -1 },
-      { x: 540, y: 230, w: 26, h: 62, speed: 100, range: 115, phase: 2.8 },
+      { x: 250, y: 220, w: 26, h: 64, speed: 98, range: 115, phase: 0 },
+      { x: 390, y: 260, w: 28, h: 68, speed: 110, range: 112, phase: 1.5, direction: -1 },
+      { x: 540, y: 230, w: 26, h: 64, speed: 102, range: 115, phase: 2.8 },
+    ],
+    vents: [
+      { x: 315, w: 36, h: 255, period: 5.0, activeDuty: 0.48, phase: 0.4 },
+      { x: 465, w: 36, h: 265, period: 4.8, activeDuty: 0.46, phase: 1.9 },
+      { x: 615, w: 34, h: 210, period: 5.5, activeDuty: 0.44, phase: 3.2 },
     ],
     theme: {
       sky: ["#1a0d16", "#311524", "#542234", "#823244"],
@@ -364,6 +371,30 @@ export const LEVELS = [
       wallTop: "#9f1239",
       wallShade: "#2a0e17",
       accent: "#fb7185",
+    },
+    renderGuide(ctx, game, mechanic) {
+      const state = mechanic.getState();
+      if (state.levelStatus !== "ACTIVE") return;
+
+      const msg =
+        "FINAL STAGE — Lock all 4 narrow apertures against rapid icebergs, vents & thermal swings!";
+      const barW = 680;
+      const barX = Math.round((game.width - barW) / 2);
+      const barY = 442;
+      ctx.fillStyle = "rgba(2, 6, 23, 0.86)";
+      ctx.fillRect(barX, barY, barW, 28);
+      ctx.strokeStyle = "#fb7185";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(barX, barY, barW, 28);
+
+      ctx.fillStyle = "#fb7185";
+      ctx.font = "700 11px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("FINAL", barX + 12, barY + 18);
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "400 12px monospace";
+      ctx.fillText(msg, barX + 60, barY + 18);
     },
   }),
 ];
