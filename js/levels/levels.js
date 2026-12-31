@@ -96,6 +96,10 @@ function createLevel(config) {
       }
     },
 
+    getState() {
+      return mechanic.getState();
+    },
+
     destroy() {},
   };
 }

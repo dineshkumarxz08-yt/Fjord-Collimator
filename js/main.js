@@ -8,6 +8,10 @@ const ctx = canvas.getContext("2d");
 const hudLevel = document.getElementById("hud-level");
 const hudLevelName = document.getElementById("hud-level-name");
 const hudScore = document.getElementById("hud-score");
+const hudTime = document.getElementById("hud-time");
+const hudProgress = document.getElementById("hud-progress");
+const hudTemp = document.getElementById("hud-temp");
+const hudIntegrity = document.getElementById("hud-integrity");
 const hudFps = document.getElementById("hud-fps");
 
 const btnPrev = document.getElementById("btn-prev");
@@ -94,9 +98,48 @@ const levelManager = new LevelManager(LEVELS, gameContext, (level, index, total)
     : "Next (Locked)";
 });
 
+function syncLiveHud() {
+  const lvl = levelManager.currentLevel;
+  if (!lvl || typeof lvl.getState !== "function") return;
+  const s = lvl.getState();
+
+  const timeText = s.timeRemaining !== null ? `${s.timeRemaining}s` : "--";
+  if (hudTime.textContent !== timeText) hudTime.textContent = timeText;
+  hudTime.className =
+    s.timeRemaining !== null && s.timeRemaining <= 10
+      ? "value hud-danger"
+      : "value";
+
+  const progText = `${s.lockedCount} / ${s.totalApertures}`;
+  if (hudProgress.textContent !== progText) hudProgress.textContent = progText;
+  hudProgress.className =
+    s.lockedCount === s.totalApertures ? "value hud-ok" : "value";
+
+  const tempText = `${s.temperatureC}°C ${s.temperaturePhase}`;
+  if (hudTemp.textContent !== tempText) hudTemp.textContent = tempText;
+  hudTemp.className =
+    s.temperaturePhase === "CRYO"
+      ? "value hud-cryo"
+      : s.temperaturePhase === "THERMAL"
+      ? "value hud-danger"
+      : "value hud-ok";
+
+  const intText = s.integrity !== null ? `${s.integrity}%` : "SAFE";
+  if (hudIntegrity.textContent !== intText) hudIntegrity.textContent = intText;
+  hudIntegrity.className =
+    s.integrity === null
+      ? "value hud-ok"
+      : s.integrity < 40
+      ? "value hud-danger"
+      : s.blockedBeams > 0
+      ? "value hud-warn"
+      : "value hud-ok";
+}
+
 const gameLoop = new GameLoop({
   update(dt) {
     levelManager.update(dt);
+    syncLiveHud();
   },
   render() {
     ctx.clearRect(0, 0, gameContext.width, gameContext.height);

@@ -786,6 +786,10 @@ export function createCollimatorMechanic(config) {
       return {
         levelStatus: allLocked ? "COMPLETE" : failed ? "FAILED" : "ACTIVE",
         timeRemaining: timeLimit !== null ? Math.ceil(timeRemaining) : null,
+        lockedCount: apertures.filter((a) => a.locked).length,
+        totalApertures: apertures.length,
+        integrity: hazardCfg.enabled ? Math.round(integrity) : null,
+        blockedBeams: blockedBeamCount,
         collimatorState:
           alignedScore >= 0.75
             ? "ALIGNED"
