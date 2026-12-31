@@ -221,14 +221,16 @@ export const LEVELS = [
   }),
   createLevel({
     id: 3,
-    name: "Canyon",
+    name: "Thermal Glacier Basin",
     beamCount: 3,
-    beamSpacing: 66,
-    slitH: 28,
-    temperature: { minC: -18, maxC: 42, period: 12 },
+    beamSpacing: 60,
+    slitH: 26,
+    timeLimit: 55,
+    hazard: { enabled: true, drainRate: 16, recoverRate: 10 },
+    temperature: { minC: -28, maxC: 45, period: 11 },
     icebergs: [
-      { x: 270, y: 210, w: 26, h: 62, speed: 75, range: 100, phase: 0 },
-      { x: 430, y: 260, w: 26, h: 60, speed: 80, range: 105, phase: 1.8, direction: -1 },
+      { x: 270, y: 215, w: 28, h: 68, speed: 74, range: 102, phase: 0 },
+      { x: 445, y: 265, w: 28, h: 68, speed: 78, range: 105, phase: 1.9, direction: -1 },
     ],
     theme: {
       sky: ["#2c120d", "#4a1f16", "#7c321d", "#b4532a"],
@@ -243,6 +245,36 @@ export const LEVELS = [
       wallTop: "#7c331e",
       wallShade: "#3b170e",
       accent: "#fb923c",
+    },
+    renderGuide(ctx, game, mechanic) {
+      const state = mechanic.getState();
+      if (state.levelStatus !== "ACTIVE") return;
+
+      const phase = state.temperaturePhase;
+      const msg =
+        phase === "THERMAL"
+          ? "Basin expanding! Glaciers contract — watch integrity and lock beams!"
+          : phase === "CRYO"
+          ? "Deep freeze! Glaciers expand rapidly — keep beams clear to recover."
+          : "Balance alignment through the thermal swing before integrity drains.";
+
+      const barW = 660;
+      const barX = Math.round((game.width - barW) / 2);
+      const barY = 442;
+      ctx.fillStyle = "rgba(2, 6, 23, 0.84)";
+      ctx.fillRect(barX, barY, barW, 28);
+      ctx.strokeStyle = "#fb923c";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(barX, barY, barW, 28);
+
+      ctx.fillStyle = "#fb923c";
+      ctx.font = "700 11px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(phase, barX + 12, barY + 18);
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "400 12px monospace";
+      ctx.fillText(msg, barX + 78, barY + 18);
     },
   }),
   createLevel({
