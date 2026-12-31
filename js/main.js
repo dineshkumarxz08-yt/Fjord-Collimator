@@ -16,17 +16,53 @@ const btnRestart = document.getElementById("btn-restart");
 const btnNext = document.getElementById("btn-next");
 
 let interactQueued = false;
+let clickTarget = null;
+const pointer = {
+  x: 0,
+  y: 0,
+  inside: false,
+};
+
 const input = {
   up: false,
   down: false,
   left: false,
   right: false,
+  sprint: false,
+  pointer,
+  hasKeyboardMove() {
+    return input.up || input.down || input.left || input.right;
+  },
   consumeInteract() {
     if (!interactQueued) return false;
     interactQueued = false;
     return true;
   },
+  consumeClick() {
+    if (!clickTarget) return null;
+    const t = clickTarget;
+    clickTarget = null;
+    return t;
+  },
 };
+
+function getCanvasPoint(event) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  return {
+    x: (event.clientX - rect.left) * scaleX,
+    y: (event.clientY - rect.top) * scaleY,
+  };
+}
+
+function resetHeldKeys() {
+  input.up = false;
+  input.down = false;
+  input.left = false;
+  input.right = false;
+  input.sprint = false;
+}
 
 const gameContext = {
   canvas,
@@ -85,11 +121,22 @@ btnPause.addEventListener("click", togglePause);
 
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
+  if (
+    event.key === "ArrowUp" ||
+    event.key === "ArrowDown" ||
+    event.key === "ArrowLeft" ||
+    event.key === "ArrowRight" ||
+    event.code === "Space"
+  ) {
+    event.preventDefault();
+  }
+
   if (key === "w" || key === "arrowup") input.up = true;
   if (key === "s" || key === "arrowdown") input.down = true;
   if (key === "a" || key === "arrowleft") input.left = true;
   if (key === "d" || key === "arrowright") input.right = true;
-  if (key === "e") interactQueued = true;
+  if (key === "shift") input.sprint = true;
+  if (key === "e" || key === "enter") interactQueued = true;
 
   if (key >= "1" && key <= "5") {
     levelManager.loadLevel(Number(key) - 1);
@@ -98,7 +145,6 @@ window.addEventListener("keydown", (event) => {
   } else if (key === "r") {
     levelManager.restartLevel();
   } else if (event.code === "Space") {
-    event.preventDefault();
     levelManager.nextLevel();
   }
 });
@@ -109,6 +155,26 @@ window.addEventListener("keyup", (event) => {
   if (key === "s" || key === "arrowdown") input.down = false;
   if (key === "a" || key === "arrowleft") input.left = false;
   if (key === "d" || key === "arrowright") input.right = false;
+  if (key === "shift") input.sprint = false;
+});
+
+window.addEventListener("blur", resetHeldKeys);
+
+canvas.addEventListener("mousemove", (event) => {
+  const pt = getCanvasPoint(event);
+  pointer.x = pt.x;
+  pointer.y = pt.y;
+  pointer.inside = true;
+});
+
+canvas.addEventListener("mouseleave", () => {
+  pointer.inside = false;
+});
+
+canvas.addEventListener("mousedown", (event) => {
+  if (event.button !== 0) return;
+  const pt = getCanvasPoint(event);
+  clickTarget = pt;
 });
 
 // Start at Level 1 and launch the reusable game loop

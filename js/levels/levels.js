@@ -43,6 +43,15 @@ function createLevel(config) {
   let portal = null;
   let particles = [];
   let chestPrompt = false;
+  let moveTarget = null;
+  let autoOpenChest = false;
+  let hoverTarget = null;
+
+  const pointInRect = (px, py, r, pad = 6) =>
+    px >= r.x - pad &&
+    px <= r.x + r.w + pad &&
+    py >= r.y - pad &&
+    py <= r.y + r.h + pad;
 
   const spawnParticles = (x, y, color, count = 8) => {
     for (let i = 0; i < count; i++) {
@@ -64,6 +73,9 @@ function createLevel(config) {
     time = 0;
     particles = [];
     chestPrompt = false;
+    moveTarget = null;
+    autoOpenChest = false;
+    hoverTarget = null;
 
     player = {
       x: 72,
@@ -130,14 +142,69 @@ function createLevel(config) {
     update(dt, game) {
       time += dt;
 
-      // Movement input (WASD / Arrow keys)
+      // Mouse click: target an interactive object or walk to a ground point
+      const click = game.input ? game.input.consumeClick() : null;
+      if (click) {
+        const allGemsDone = gems.every((g) => g.collected);
+        if (!chest.opened && pointInRect(click.x, click.y, chest, 8)) {
+          moveTarget = { x: chest.x + chest.w / 2, y: chest.y + chest.h / 2 };
+          autoOpenChest = true;
+        } else if (allGemsDone && pointInRect(click.x, click.y, portal, 8)) {
+          moveTarget = { x: portal.x + portal.w / 2, y: portal.y + portal.h / 2 };
+          autoOpenChest = false;
+        } else {
+          const clickedGem = gems.find(
+            (g) => !g.collected && pointInRect(click.x, click.y, g, 10)
+          );
+          moveTarget = clickedGem
+            ? { x: clickedGem.x + clickedGem.w / 2, y: clickedGem.y + clickedGem.h / 2 }
+            : {
+                x: Math.max(PLAY_LEFT + 10, Math.min(PLAY_RIGHT - 10, click.x)),
+                y: Math.max(PLAY_TOP + 12, Math.min(PLAY_BOTTOM - 12, click.y)),
+              };
+          autoOpenChest = false;
+        }
+      }
+
+      // Mouse hover feedback for interactive objects
+      hoverTarget = null;
+      if (game.input && game.input.pointer.inside) {
+        const { x: mx, y: my } = game.input.pointer;
+        const allGemsDone = gems.every((g) => g.collected);
+        if (!chest.opened && pointInRect(mx, my, chest, 8)) {
+          hoverTarget = chest;
+        } else if (allGemsDone && pointInRect(mx, my, portal, 8)) {
+          hoverTarget = portal;
+        } else {
+          hoverTarget =
+            gems.find((g) => !g.collected && pointInRect(mx, my, g, 10)) || null;
+        }
+        game.canvas.style.cursor = hoverTarget ? "pointer" : "crosshair";
+      }
+
+      // Movement input (WASD / Arrow keys cancel mouse moveTarget)
       let dx = 0;
       let dy = 0;
-      if (game.input) {
+      const moveSpeed =
+        player.speed * (game.input && game.input.sprint ? 1.45 : 1);
+
+      if (game.input && game.input.hasKeyboardMove()) {
+        moveTarget = null;
+        autoOpenChest = false;
         if (game.input.left) dx -= 1;
         if (game.input.right) dx += 1;
         if (game.input.up) dy -= 1;
         if (game.input.down) dy += 1;
+      } else if (moveTarget) {
+        const tx = moveTarget.x - (player.x + player.w / 2);
+        const ty = moveTarget.y - (player.y + player.h / 2);
+        const dist = Math.hypot(tx, ty);
+        if (dist <= 8) {
+          moveTarget = null;
+        } else {
+          dx = tx / dist;
+          dy = ty / dist;
+        }
       }
 
       if (dx !== 0 || dy !== 0) {
@@ -146,14 +213,14 @@ function createLevel(config) {
         dy /= len;
         if (dx !== 0) player.facing = dx > 0 ? 1 : -1;
 
-        const nextX = player.x + dx * player.speed * dt;
+        const nextX = player.x + dx * moveSpeed * dt;
         const clampedX = Math.max(PLAY_LEFT, Math.min(PLAY_RIGHT - player.w, nextX));
         const testX = { ...player, x: clampedX };
         if (!obstacles.some((ob) => rectsOverlap(testX, ob))) {
           player.x = clampedX;
         }
 
-        const nextY = player.y + dy * player.speed * dt;
+        const nextY = player.y + dy * moveSpeed * dt;
         const clampedY = Math.max(PLAY_TOP, Math.min(PLAY_BOTTOM - player.h, nextY));
         const testY = { ...player, y: clampedY };
         if (!obstacles.some((ob) => rectsOverlap(testY, ob))) {
@@ -170,18 +237,21 @@ function createLevel(config) {
         }
       }
 
-      // Interactive chest proximity + [E] open
+      // Interactive chest proximity + [E]/[Enter] or click-to-open
       const nearChest =
         !chest.opened &&
         Math.hypot(
           player.x + player.w / 2 - (chest.x + chest.w / 2),
           player.y + player.h / 2 - (chest.y + chest.h / 2)
-        ) < 48;
+        ) < 52;
       chestPrompt = nearChest;
 
-      if (nearChest && game.input && game.input.consumeInteract()) {
+      const pressedInteract = game.input && game.input.consumeInteract();
+      if (nearChest && (pressedInteract || autoOpenChest)) {
         chest.opened = true;
         chestPrompt = false;
+        autoOpenChest = false;
+        moveTarget = null;
         game.addScore(250);
         spawnParticles(chest.x + 14, chest.y + 8, "#fbbf24", 14);
       }
@@ -269,7 +339,27 @@ function createLevel(config) {
         drawSprite(ctx, SPRITE_GEM, gemPalette, gem.x, gem.y + bob, 3);
       }
 
-      // 7. Player sprite
+      // 7. Hover highlight & mouse move-target reticle
+      if (hoverTarget) {
+        ctx.strokeStyle = "#fde68a";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(
+          Math.round(hoverTarget.x) - 4,
+          Math.round(hoverTarget.y) - 4,
+          hoverTarget.w + 8,
+          hoverTarget.h + 8
+        );
+      }
+      if (moveTarget) {
+        const pulse = Math.round(Math.sin(time * 8) * 2);
+        const tx = Math.round(moveTarget.x);
+        const ty = Math.round(moveTarget.y);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(tx - 6 - pulse, ty - 6 - pulse, 12 + pulse * 2, 12 + pulse * 2);
+      }
+
+      // 8. Player sprite
       const bob = Math.round(Math.sin(time * 6) * 1);
       ctx.fillStyle = "rgba(0,0,0,0.3)";
       ctx.fillRect(Math.round(player.x) + 2, Math.round(player.y) + 22, 16, 4);
@@ -318,7 +408,7 @@ function createLevel(config) {
       ctx.fillStyle = "rgba(248,250,252,0.75)";
       ctx.font = "400 12px monospace";
       ctx.textAlign = "left";
-      ctx.fillText("WASD / Arrows: Move   E: Open Chest", 22, 52);
+      ctx.fillText("WASD/Arrows or Click: Move · Shift: Sprint · E/Enter/Click: Chest", 22, 52);
 
       // 10. Context prompt when next to the closed chest
       if (chestPrompt) {
