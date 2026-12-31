@@ -1,6 +1,9 @@
 import { GameLoop } from "./engine/gameLoop.js";
 import { LevelManager } from "./engine/levelManager.js";
 import { LEVELS } from "./levels/levels.js";
+import { loadSave, writeSave, resetSave } from "./engine/storage.js";
+
+const save = loadSave();
 
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
@@ -13,11 +16,24 @@ const hudProgress = document.getElementById("hud-progress");
 const hudTemp = document.getElementById("hud-temp");
 const hudIntegrity = document.getElementById("hud-integrity");
 const hudFps = document.getElementById("hud-fps");
+const hudFpsGroup = hudFps.closest(".hud-group");
 
+const btnMenu = document.getElementById("btn-menu");
 const btnPrev = document.getElementById("btn-prev");
 const btnPause = document.getElementById("btn-pause");
 const btnRestart = document.getElementById("btn-restart");
 const btnNext = document.getElementById("btn-next");
+
+const screens = {
+  play: document.getElementById("screen-play"),
+  levels: document.getElementById("screen-levels"),
+  howto: document.getElementById("screen-howto"),
+  settings: document.getElementById("screen-settings"),
+};
+const menuBestScore = document.getElementById("menu-best-score");
+const levelGrid = document.getElementById("level-grid");
+const settingGuides = document.getElementById("setting-guides");
+const settingFps = document.getElementById("setting-fps");
 
 let interactQueued = false;
 let clickTarget = null;
@@ -74,16 +90,37 @@ const gameContext = {
   width: canvas.width, // 800
   height: canvas.height, // 500
   score: 0,
+  settings: save.settings,
   input,
   addScore(amount) {
     gameContext.score += amount;
     hudScore.textContent = String(gameContext.score);
+    if (gameContext.score > save.bestScore) {
+      save.bestScore = gameContext.score;
+      menuBestScore.textContent = `Best Score: ${save.bestScore}`;
+      writeSave(save);
+    }
   },
   nextLevel() {
     levelManager.nextLevel();
   },
   unlockNextLevel() {
-    levelManager.unlockNext();
+    if (levelManager.unlockNext()) {
+      save.unlockedCount = levelManager.unlockedCount;
+      writeSave(save);
+    }
+    const id = levelManager.currentIndex + 1;
+    if (gameContext.score > (save.levelBest[id] || 0)) {
+      save.levelBest[id] = gameContext.score;
+      writeSave(save);
+    }
+  },
+  onVictory() {
+    const id = levelManager.currentIndex + 1;
+    if (gameContext.score > (save.levelBest[id] || 0)) {
+      save.levelBest[id] = gameContext.score;
+    }
+    writeSave(save);
   },
 };
 
@@ -227,6 +264,93 @@ canvas.addEventListener("mousedown", (event) => {
   clickTarget = pt;
 });
 
-// Start at Level 1 and launch the reusable game loop
+// Restore saved unlocks & settings
+levelManager.unlockedCount = save.unlockedCount;
+menuBestScore.textContent = `Best Score: ${save.bestScore}`;
+settingGuides.checked = save.settings.showGuides;
+settingFps.checked = save.settings.showFps;
+hudFpsGroup.style.display = save.settings.showFps ? "flex" : "none";
+
+function showScreen(name) {
+  Object.entries(screens).forEach(([key, el]) => {
+    el.classList.toggle("active", key === name);
+  });
+  if (name) {
+    gameLoop.pause();
+    btnPause.textContent = "Resume";
+  } else {
+    gameLoop.resume();
+    btnPause.textContent = "Pause";
+  }
+}
+
+function renderLevelSelect() {
+  levelGrid.innerHTML = "";
+  LEVELS.forEach((lvl, idx) => {
+    const unlocked = levelManager.isUnlocked(idx);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "level-tile";
+    btn.disabled = !unlocked;
+    const best = save.levelBest[lvl.id] || 0;
+    btn.innerHTML = `<strong>${unlocked ? `${lvl.id}. ${lvl.name}` : `${lvl.id}. Locked`}</strong><span>${unlocked ? `Best: ${best}` : "Clear previous station"}</span>`;
+    btn.addEventListener("click", () => {
+      levelManager.loadLevel(idx);
+      showScreen(null);
+    });
+    levelGrid.appendChild(btn);
+  });
+}
+
+document.getElementById("menu-btn-play").addEventListener("click", () => {
+  levelManager.loadLevel(levelManager.currentIndex);
+  showScreen(null);
+});
+document.getElementById("menu-btn-levels").addEventListener("click", () => {
+  renderLevelSelect();
+  showScreen("levels");
+});
+document.getElementById("menu-btn-howto").addEventListener("click", () => {
+  showScreen("howto");
+});
+document.getElementById("menu-btn-settings").addEventListener("click", () => {
+  showScreen("settings");
+});
+document.querySelectorAll(".btn-back").forEach((b) =>
+  b.addEventListener("click", () => showScreen("play"))
+);
+btnMenu.addEventListener("click", () => {
+  menuBestScore.textContent = `Best Score: ${save.bestScore}`;
+  showScreen("play");
+});
+
+settingGuides.addEventListener("change", () => {
+  save.settings.showGuides = settingGuides.checked;
+  gameContext.settings.showGuides = settingGuides.checked;
+  writeSave(save);
+});
+settingFps.addEventListener("change", () => {
+  save.settings.showFps = settingFps.checked;
+  hudFpsGroup.style.display = settingFps.checked ? "flex" : "none";
+  writeSave(save);
+});
+document.getElementById("btn-reset-save").addEventListener("click", () => {
+  const fresh = resetSave();
+  save.unlockedCount = fresh.unlockedCount;
+  save.bestScore = fresh.bestScore;
+  save.levelBest = fresh.levelBest;
+  save.settings = fresh.settings;
+  gameContext.score = 0;
+  hudScore.textContent = "0";
+  levelManager.unlockedCount = 1;
+  levelManager.loadLevel(0);
+  menuBestScore.textContent = "Best Score: 0";
+  settingGuides.checked = true;
+  settingFps.checked = true;
+  hudFpsGroup.style.display = "flex";
+});
+
+// Start at Level 1 with the Play/Menu screen visible
 levelManager.loadLevel(0);
 gameLoop.start();
+showScreen("play");

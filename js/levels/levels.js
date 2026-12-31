@@ -90,8 +90,8 @@ function createLevel(config) {
         54
       );
 
-      // 5. Optional guided instruction banner (used in Level 1 tutorial)
-      if (config.renderGuide) {
+      // 5. Optional guided instruction banner (respects Settings toggle)
+      if (config.renderGuide && (!game.settings || game.settings.showGuides)) {
         config.renderGuide(ctx, game, mechanic, time);
       }
     },

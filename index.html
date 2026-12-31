@@ -44,9 +44,73 @@
 
     <div class="canvas-frame">
       <canvas id="game-canvas" width="800" height="500" aria-label="Game canvas"></canvas>
+
+      <!-- Main / Play Screen -->
+      <section id="screen-play" class="overlay active" aria-label="Main Menu">
+        <div class="overlay-card">
+          <p class="eyebrow">5-Station Optics Expedition</p>
+          <h1>Glacier Collimator</h1>
+          <p class="subtitle">Align parallel particle beams across drifting icebergs and thermal vents.</p>
+          <p id="menu-best-score" class="best-badge">Best Score: 0</p>
+          <div class="menu-actions">
+            <button id="menu-btn-play" class="btn-primary" type="button">Play</button>
+            <button id="menu-btn-levels" type="button">Level Select</button>
+            <button id="menu-btn-howto" type="button">How to Play</button>
+            <button id="menu-btn-settings" type="button">Settings</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Level Selection Screen -->
+      <section id="screen-levels" class="overlay" aria-label="Level Selection">
+        <div class="overlay-card wide">
+          <h2>Select Station</h2>
+          <div id="level-grid" class="level-grid"></div>
+          <div class="menu-actions">
+            <button class="btn-back" type="button">Back</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- How to Play Screen -->
+      <section id="screen-howto" class="overlay" aria-label="How to Play">
+        <div class="overlay-card wide">
+          <h2>How to Play</h2>
+          <ul class="howto-list">
+            <li><strong>Move Rail:</strong> <code>W / S</code> or <code>Arrow Up / Down</code> (or click near the left rail).</li>
+            <li><strong>Tilt Beams:</strong> <code>A / D</code> or <code>Arrow Left / Right</code> (or click inside the arena).</li>
+            <li><strong>Fast Adjust:</strong> Hold <code>Shift</code> while moving or tilting.</li>
+            <li><strong>Objective:</strong> Charge all target apertures on the right before time runs out.</li>
+            <li><strong>Hazards:</strong> Watch <code>CRYO / THERMAL</code> cycles, drifting icebergs, thermal vents, and beam <code>Integrity</code>.</li>
+          </ul>
+          <div class="menu-actions">
+            <button class="btn-back" type="button">Back</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Settings Screen -->
+      <section id="screen-settings" class="overlay" aria-label="Settings">
+        <div class="overlay-card">
+          <h2>Settings</h2>
+          <label class="setting-row">
+            <span>Show In-Game Guides</span>
+            <input id="setting-guides" type="checkbox" checked />
+          </label>
+          <label class="setting-row">
+            <span>Show FPS Counter</span>
+            <input id="setting-fps" type="checkbox" checked />
+          </label>
+          <div class="menu-actions">
+            <button id="btn-reset-save" class="btn-danger" type="button">Reset Save Data</button>
+            <button class="btn-back" type="button">Back</button>
+          </div>
+        </div>
+      </section>
     </div>
 
     <footer class="controls">
+      <button id="btn-menu" type="button">Menu</button>
       <button id="btn-prev" type="button">Prev Level</button>
       <button id="btn-pause" type="button">Pause</button>
       <button id="btn-restart" type="button">Restart</button>
