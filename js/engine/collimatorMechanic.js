@@ -307,8 +307,11 @@ export function createCollimatorMechanic(config) {
   let completedHandled = false;
   let alignedScore = 0; // 0..1
   const timeLimit = config.timeLimit ?? null; // seconds (optional lose condition)
+  const isFinalLevel = Boolean(config.isFinalLevel);
   let timeRemaining = timeLimit;
   let lastTimeBonus = 0;
+  let lastIntegrityBonus = 0;
+  let lastFinalBonus = 0;
 
   // Optional advanced hazard: thermal overload when beams are blocked
   const hazardCfg = config.hazard || { enabled: false };
@@ -340,6 +343,8 @@ export function createCollimatorMechanic(config) {
     completedHandled = false;
     timeRemaining = timeLimit;
     lastTimeBonus = 0;
+    lastIntegrityBonus = 0;
+    lastFinalBonus = 0;
     integrity = 100;
     failReason = "";
     blockedBeamCount = 0;
@@ -564,9 +569,15 @@ export function createCollimatorMechanic(config) {
       completedHandled = true;
       lastTimeBonus =
         timeLimit !== null ? Math.round(timeRemaining) * 5 : 0;
-      game.addScore(300 + lastTimeBonus);
-      if (typeof game.unlockNextLevel === "function") {
+      lastIntegrityBonus =
+        isFinalLevel && hazardCfg.enabled ? Math.round(integrity) * 5 : 0;
+      lastFinalBonus = isFinalLevel ? 500 : 0;
+      game.addScore(300 + lastTimeBonus + lastIntegrityBonus + lastFinalBonus);
+      if (!isFinalLevel && typeof game.unlockNextLevel === "function") {
         game.unlockNextLevel();
+      }
+      if (isFinalLevel && typeof game.onVictory === "function") {
+        game.onVictory();
       }
     }
 
@@ -703,8 +714,31 @@ export function createCollimatorMechanic(config) {
       ctx.fillText(`INTEGRITY ${Math.round(integrity)}%`, ix, iy - 5);
     }
 
-    // 8. Win / Lose overlay banners
-    if (allLocked) {
+    // 8. Win / Lose / Final Victory overlay banners
+    if (allLocked && isFinalLevel) {
+      ctx.fillStyle = "rgba(2, 6, 23, 0.9)";
+      ctx.fillRect(195, 210, 410, 118);
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(195, 210, 410, 118);
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "700 22px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("EXPEDITION VICTORY!", 400, 244);
+      ctx.fillStyle = "#34d399";
+      ctx.font = "700 13px monospace";
+      ctx.fillText(
+        `+300 CLEAR  +${lastFinalBonus} FINAL  +${lastTimeBonus} TIME`,
+        400,
+        270
+      );
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "700 13px monospace";
+      ctx.fillText(`+${lastIntegrityBonus} INTEGRITY BONUS`, 400, 290);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "400 12px monospace";
+      ctx.fillText("All 5 stations online! Press R to replay or 1-5", 400, 314);
+    } else if (allLocked) {
       ctx.fillStyle = "rgba(2, 6, 23, 0.86)";
       ctx.fillRect(225, 226, 350, 88);
       ctx.strokeStyle = "#34d399";

@@ -342,6 +342,7 @@ export const LEVELS = [
   createLevel({
     id: 5,
     name: "Grand Fjord Challenge",
+    isFinalLevel: true,
     beamCount: 4,
     beamSpacing: 52,
     slitH: 22,
