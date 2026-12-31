@@ -2,8 +2,10 @@ import { GameLoop } from "./engine/gameLoop.js";
 import { LevelManager } from "./engine/levelManager.js";
 import { LEVELS } from "./levels/levels.js";
 import { loadSave, writeSave, resetSave } from "./engine/storage.js";
+import { createAudioEngine } from "./engine/audio.js";
 
 const save = loadSave();
+const audio = createAudioEngine(save.settings);
 
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
@@ -34,6 +36,10 @@ const menuBestScore = document.getElementById("menu-best-score");
 const levelGrid = document.getElementById("level-grid");
 const settingGuides = document.getElementById("setting-guides");
 const settingFps = document.getElementById("setting-fps");
+const settingMusic = document.getElementById("setting-music");
+const settingMusicVol = document.getElementById("setting-music-vol");
+const settingSfx = document.getElementById("setting-sfx");
+const settingSfxVol = document.getElementById("setting-sfx-vol");
 
 let interactQueued = false;
 let clickTarget = null;
@@ -91,6 +97,7 @@ const gameContext = {
   height: canvas.height, // 500
   score: 0,
   settings: save.settings,
+  audio,
   input,
   addScore(amount) {
     gameContext.score += amount;
@@ -303,6 +310,8 @@ function renderLevelSelect() {
 }
 
 document.getElementById("menu-btn-play").addEventListener("click", () => {
+  audio.startMusic();
+  audio.playClick();
   levelManager.loadLevel(levelManager.currentIndex);
   showScreen(null);
 });
@@ -332,6 +341,26 @@ settingGuides.addEventListener("change", () => {
 settingFps.addEventListener("change", () => {
   save.settings.showFps = settingFps.checked;
   hudFpsGroup.style.display = settingFps.checked ? "flex" : "none";
+  writeSave(save);
+});
+settingMusic.addEventListener("change", () => {
+  save.settings.musicEnabled = settingMusic.checked;
+  audio.setMusicEnabled(settingMusic.checked);
+  writeSave(save);
+});
+settingMusicVol.addEventListener("input", () => {
+  save.settings.musicVolume = Number(settingMusicVol.value);
+  audio.setMusicVolume(save.settings.musicVolume);
+  writeSave(save);
+});
+settingSfx.addEventListener("change", () => {
+  save.settings.sfxEnabled = settingSfx.checked;
+  audio.setSfxEnabled(settingSfx.checked);
+  writeSave(save);
+});
+settingSfxVol.addEventListener("input", () => {
+  save.settings.sfxVolume = Number(settingSfxVol.value);
+  audio.setSfxVolume(save.settings.sfxVolume);
   writeSave(save);
 });
 document.getElementById("btn-reset-save").addEventListener("click", () => {

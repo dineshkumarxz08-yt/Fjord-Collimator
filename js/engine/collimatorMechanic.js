@@ -372,6 +372,7 @@ export function createCollimatorMechanic(config) {
       if (timeRemaining <= 0) {
         failed = true;
         failReason = "TIME";
+        if (game.audio) game.audio.playFail();
       }
     }
 
@@ -544,6 +545,7 @@ export function createCollimatorMechanic(config) {
       apertures[i].update(dt, hitScores[i], jawHits[i]);
       if (!wasLocked && apertures[i].locked) {
         game.addScore(150);
+        if (game.audio) game.audio.playApertureLock();
       }
     }
 
@@ -557,6 +559,7 @@ export function createCollimatorMechanic(config) {
         if (integrity <= 0) {
           failed = true;
           failReason = "OVERLOAD";
+          if (game.audio) game.audio.playFail();
         }
       } else {
         const recover = hazardCfg.recoverRate ?? 10;
@@ -573,6 +576,7 @@ export function createCollimatorMechanic(config) {
         isFinalLevel && hazardCfg.enabled ? Math.round(integrity) * 5 : 0;
       lastFinalBonus = isFinalLevel ? 500 : 0;
       game.addScore(300 + lastTimeBonus + lastIntegrityBonus + lastFinalBonus);
+      if (game.audio) game.audio.playVictory();
       if (!isFinalLevel && typeof game.unlockNextLevel === "function") {
         game.unlockNextLevel();
       }
