@@ -107,6 +107,7 @@ export const LEVELS = [
     beamCount: 2,
     beamSpacing: 88,
     slitH: 48,
+    timeLimit: 60,
     temperature: { minC: -5, maxC: 20, period: 22 },
     icebergs: [
       { x: 380, y: 250, w: 24, h: 52, speed: 30, range: 70, phase: 0 },

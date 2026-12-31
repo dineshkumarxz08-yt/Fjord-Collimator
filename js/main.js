@@ -78,6 +78,9 @@ const gameContext = {
   nextLevel() {
     levelManager.nextLevel();
   },
+  unlockNextLevel() {
+    levelManager.unlockNext();
+  },
 };
 
 const levelManager = new LevelManager(LEVELS, gameContext, (level, index, total) => {
@@ -85,6 +88,10 @@ const levelManager = new LevelManager(LEVELS, gameContext, (level, index, total)
   hudLevelName.textContent = level.name;
   hudLevelName.style.color = level.accent;
   hudScore.textContent = String(gameContext.score);
+  btnNext.disabled = !levelManager.isUnlocked(index + 1);
+  btnNext.textContent = levelManager.isUnlocked(index + 1)
+    ? "Next Level"
+    : "Next (Locked)";
 });
 
 const gameLoop = new GameLoop({

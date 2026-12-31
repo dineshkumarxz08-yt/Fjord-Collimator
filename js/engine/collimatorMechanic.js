@@ -252,8 +252,12 @@ export function createCollimatorMechanic(config) {
 
   let draggingCollimator = false;
   let allLocked = false;
+  let failed = false;
   let completedHandled = false;
   let alignedScore = 0; // 0..1
+  const timeLimit = config.timeLimit ?? null; // seconds (optional lose condition)
+  let timeRemaining = timeLimit;
+  let lastTimeBonus = 0;
 
   const spawnSpark = (x, y, color) => {
     particles.push({
@@ -275,7 +279,10 @@ export function createCollimatorMechanic(config) {
     collimator.targetAngle = collimator.angle;
     draggingCollimator = false;
     allLocked = false;
+    failed = false;
     completedHandled = false;
+    timeRemaining = timeLimit;
+    lastTimeBonus = 0;
     particles = [];
     beamLines = [];
 
@@ -293,7 +300,15 @@ export function createCollimatorMechanic(config) {
   const update = (dt, game) => {
     tempCycle.update(dt);
 
-    // Ignore input modifications once level is complete
+    // Optional countdown timer (lose condition)
+    if (timeLimit !== null && !allLocked && !failed) {
+      timeRemaining = Math.max(0, timeRemaining - dt);
+      if (timeRemaining <= 0) {
+        failed = true;
+      }
+    }
+
+    // Ignore input modifications once level is complete or failed
     const activeBounds = {
       left: PLAY_LEFT,
       right: PLAY_RIGHT,
@@ -307,7 +322,7 @@ export function createCollimatorMechanic(config) {
     const moveSpeed = game.input && game.input.sprint ? 230 : 155;
     const tiltSpeed = game.input && game.input.sprint ? 0.55 : 0.32;
 
-    if (game.input && !allLocked) {
+    if (game.input && !allLocked && !failed) {
       if (game.input.up) collimator.y -= moveSpeed * dt;
       if (game.input.down) collimator.y += moveSpeed * dt;
       if (game.input.left) collimator.angle -= tiltSpeed * dt;
@@ -452,7 +467,12 @@ export function createCollimatorMechanic(config) {
     allLocked = apertures.every((ap) => ap.locked);
     if (allLocked && !completedHandled) {
       completedHandled = true;
-      game.addScore(300);
+      lastTimeBonus =
+        timeLimit !== null ? Math.round(timeRemaining) * 5 : 0;
+      game.addScore(300 + lastTimeBonus);
+      if (typeof game.unlockNextLevel === "function") {
+        game.unlockNextLevel();
+      }
     }
 
     // Update particles
@@ -553,20 +573,48 @@ export function createCollimatorMechanic(config) {
     // 7. Temperature cycle gauge in sky header area
     tempCycle.renderGauge(ctx, 325, 34, 150, 10);
 
-    // 8. Completion banner when all apertures lock
+    // 7b. Optional timer readout
+    if (timeLimit !== null) {
+      ctx.fillStyle = timeRemaining <= 10 ? "#fb7185" : "#e2e8f0";
+      ctx.font = "700 13px monospace";
+      ctx.textAlign = "right";
+      ctx.fillText(`TIME ${Math.ceil(timeRemaining)}s`, 778, 54);
+    }
+
+    // 8. Win / Lose overlay banners
     if (allLocked) {
-      ctx.fillStyle = "rgba(2, 6, 23, 0.82)";
-      ctx.fillRect(240, 240, 320, 68);
+      ctx.fillStyle = "rgba(2, 6, 23, 0.86)";
+      ctx.fillRect(225, 226, 350, 88);
       ctx.strokeStyle = "#34d399";
       ctx.lineWidth = 2;
-      ctx.strokeRect(240, 240, 320, 68);
+      ctx.strokeRect(225, 226, 350, 88);
       ctx.fillStyle = "#34d399";
       ctx.font = "700 20px monospace";
       ctx.textAlign = "center";
-      ctx.fillText("APERTURES LOCKED!", 400, 270);
+      ctx.fillText("APERTURES LOCKED!", 400, 256);
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "700 13px monospace";
+      ctx.fillText(
+        `+300 CLEAR${lastTimeBonus > 0 ? `  +${lastTimeBonus} TIME BONUS` : ""}`,
+        400,
+        278
+      );
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "400 12px monospace";
+      ctx.fillText("Next level unlocked! Press SPACE or Next Level", 400, 300);
+    } else if (failed) {
+      ctx.fillStyle = "rgba(2, 6, 23, 0.88)";
+      ctx.fillRect(235, 232, 330, 76);
+      ctx.strokeStyle = "#fb7185";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(235, 232, 330, 76);
+      ctx.fillStyle = "#fb7185";
+      ctx.font = "700 20px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("TIME EXPIRED", 400, 264);
       ctx.fillStyle = "#e2e8f0";
       ctx.font = "400 13px monospace";
-      ctx.fillText("Press SPACE or Next Level", 400, 294);
+      ctx.fillText("Press R or Restart to try again", 400, 290);
     }
   };
 
@@ -576,7 +624,8 @@ export function createCollimatorMechanic(config) {
     render,
     getState() {
       return {
-        levelStatus: allLocked ? "COMPLETE" : "ACTIVE",
+        levelStatus: allLocked ? "COMPLETE" : failed ? "FAILED" : "ACTIVE",
+        timeRemaining: timeLimit !== null ? Math.ceil(timeRemaining) : null,
         collimatorState:
           alignedScore >= 0.75
             ? "ALIGNED"

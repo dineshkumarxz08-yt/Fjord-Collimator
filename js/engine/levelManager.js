@@ -17,15 +17,32 @@ export class LevelManager {
     this.onLevelChange = onLevelChange;
     this.currentIndex = 0;
     this.currentLevel = null;
+    this.unlockedCount = 1; // Level 1 starts unlocked; winning unlocks the next
   }
 
   get totalLevels() {
     return this.levels.length;
   }
 
+  isUnlocked(index) {
+    return index >= 0 && index < this.unlockedCount;
+  }
+
+  unlockNext() {
+    if (this.unlockedCount < this.levels.length) {
+      this.unlockedCount += 1;
+      if (this.onLevelChange && this.currentLevel) {
+        this.onLevelChange(this.currentLevel, this.currentIndex, this.totalLevels);
+      }
+      return true;
+    }
+    return false;
+  }
+
   loadLevel(index) {
     const safeIndex =
       ((index % this.levels.length) + this.levels.length) % this.levels.length;
+    if (!this.isUnlocked(safeIndex)) return false;
 
     if (this.currentLevel && typeof this.currentLevel.destroy === "function") {
       this.currentLevel.destroy(this.context);
@@ -41,6 +58,7 @@ export class LevelManager {
     if (this.onLevelChange) {
       this.onLevelChange(this.currentLevel, this.currentIndex, this.totalLevels);
     }
+    return true;
   }
 
   nextLevel() {
