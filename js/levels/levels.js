@@ -166,14 +166,15 @@ export const LEVELS = [
   }),
   createLevel({
     id: 2,
-    name: "Harbor",
+    name: "Narrow Fjord Passage",
     beamCount: 3,
-    beamSpacing: 68,
-    slitH: 32,
+    beamSpacing: 62,
+    slitH: 30,
+    timeLimit: 55,
     temperature: { minC: -15, maxC: 32, period: 14 },
     icebergs: [
-      { x: 300, y: 220, w: 24, h: 58, speed: 60, range: 95, phase: 0.4 },
-      { x: 490, y: 270, w: 24, h: 58, speed: 55, range: 85, phase: 2.1, direction: -1 },
+      { x: 310, y: 225, w: 26, h: 64, speed: 58, range: 95, phase: 0.3 },
+      { x: 500, y: 265, w: 26, h: 64, speed: 56, range: 90, phase: 2.0, direction: -1 },
     ],
     theme: {
       sky: ["#0c1f38", "#163254", "#1f4970", "#2f6b8f"],
@@ -188,6 +189,33 @@ export const LEVELS = [
       wallTop: "#475569",
       wallShade: "#1e293b",
       accent: "#38bdf8",
+    },
+    renderGuide(ctx, game, mechanic) {
+      const state = mechanic.getState();
+      if (state.levelStatus !== "ACTIVE") return;
+
+      const isThermal = state.temperaturePhase === "THERMAL";
+      const msg = isThermal
+        ? "THERMAL phase: icebergs are smaller & slower — charge the 3 narrow apertures now!"
+        : "Watch the counter-drifting icebergs: wait for THERMAL phases for wider fjord gaps.";
+
+      const barW = 660;
+      const barX = Math.round((game.width - barW) / 2);
+      const barY = 442;
+      ctx.fillStyle = "rgba(2, 6, 23, 0.84)";
+      ctx.fillRect(barX, barY, barW, 28);
+      ctx.strokeStyle = isThermal ? "#fb7185" : "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(barX, barY, barW, 28);
+
+      ctx.fillStyle = isThermal ? "#fb7185" : "#38bdf8";
+      ctx.font = "700 11px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(isThermal ? "WINDOW" : "TIP", barX + 12, barY + 18);
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "400 12px monospace";
+      ctx.fillText(msg, barX + 68, barY + 18);
     },
   }),
   createLevel({
