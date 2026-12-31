@@ -17,10 +17,37 @@ const PLAY_TOP_ROW = 4; // Rows 0..3 are the pixel sky & horizon backdrop
  */
 function createLevel(config) {
   let time = 0;
+  let bgCanvas = null;
   const mechanic = createCollimatorMechanic(config);
 
   const isOnPath = (col, row) => {
     return row >= 12 && row <= 14 && col >= 2 && col <= COLS - 3;
+  };
+
+  const ensureBgCache = (width, height) => {
+    if (bgCanvas) return bgCanvas;
+    bgCanvas = document.createElement("canvas");
+    bgCanvas.width = width;
+    bgCanvas.height = height;
+    const bctx = bgCanvas.getContext("2d");
+    bctx.imageSmoothingEnabled = false;
+    for (let row = PLAY_TOP_ROW; row < ROWS; row++) {
+      for (let col = 0; col < COLS; col++) {
+        const isBorder =
+          row === PLAY_TOP_ROW ||
+          row === ROWS - 1 ||
+          col === 0 ||
+          col === COLS - 1;
+        if (isBorder) {
+          drawTileWall(bctx, col, row, config.theme);
+        } else if (isOnPath(col, row)) {
+          drawTilePath(bctx, col, row, config.theme);
+        } else {
+          drawTileFloor(bctx, col, row, config.theme);
+        }
+      }
+    }
+    return bgCanvas;
   };
 
   return {
@@ -45,23 +72,8 @@ function createLevel(config) {
       // 1. Stepped pixel sky & horizon silhouettes
       drawSkyBackdrop(ctx, game.width, config.theme, time);
 
-      // 2. Play-area floor tiles, path tiles, and border walls
-      for (let row = PLAY_TOP_ROW; row < ROWS; row++) {
-        for (let col = 0; col < COLS; col++) {
-          const isBorder =
-            row === PLAY_TOP_ROW ||
-            row === ROWS - 1 ||
-            col === 0 ||
-            col === COLS - 1;
-          if (isBorder) {
-            drawTileWall(ctx, col, row, config.theme);
-          } else if (isOnPath(col, row)) {
-            drawTilePath(ctx, col, row, config.theme);
-          } else {
-            drawTileFloor(ctx, col, row, config.theme);
-          }
-        }
-      }
+      // 2. Cached static tile grid (single drawImage blit per frame)
+      ctx.drawImage(ensureBgCache(game.width, game.height), 0, 0);
 
       // 3. Modular collimator, beams, icebergs, apertures & temperature gauge
       mechanic.render(ctx, config.theme.accent, time);
