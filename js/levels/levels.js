@@ -283,15 +283,21 @@ export const LEVELS = [
   }),
   createLevel({
     id: 4,
-    name: "Nebula",
+    name: "Iceberg Channel",
     beamCount: 4,
-    beamSpacing: 56,
-    slitH: 26,
-    temperature: { minC: -25, maxC: 35, period: 10 },
+    beamSpacing: 54,
+    slitH: 24,
+    timeLimit: 55,
+    hazard: { enabled: true, drainRate: 18, recoverRate: 9 },
+    temperature: { minC: -25, maxC: 38, period: 10 },
     icebergs: [
-      { x: 260, y: 230, w: 24, h: 56, speed: 82, range: 110, phase: 0.2 },
-      { x: 410, y: 250, w: 26, h: 64, speed: 92, range: 100, phase: 1.7, direction: -1 },
-      { x: 560, y: 240, w: 24, h: 54, speed: 78, range: 108, phase: 3.1 },
+      { x: 255, y: 225, w: 26, h: 60, speed: 84, range: 112, phase: 0.2 },
+      { x: 405, y: 255, w: 28, h: 66, speed: 94, range: 102, phase: 1.7, direction: -1 },
+      { x: 560, y: 235, w: 26, h: 58, speed: 82, range: 110, phase: 3.1 },
+    ],
+    vents: [
+      { x: 330, w: 36, h: 240, period: 6.5, activeDuty: 0.42, phase: 0.8 },
+      { x: 485, w: 36, h: 260, period: 5.5, activeDuty: 0.4, phase: 2.2 },
     ],
     theme: {
       sky: ["#0f0721", "#1e103b", "#311b5c", "#4c2685"],
@@ -306,6 +312,30 @@ export const LEVELS = [
       wallTop: "#4338ca",
       wallShade: "#0f0c29",
       accent: "#c084fc",
+    },
+    renderGuide(ctx, game, mechanic) {
+      const state = mechanic.getState();
+      if (state.levelStatus !== "ACTIVE") return;
+
+      const msg =
+        "4 beams through 3 drifting icebergs + thermal vents — hold steady in open channels!";
+      const barW = 660;
+      const barX = Math.round((game.width - barW) / 2);
+      const barY = 442;
+      ctx.fillStyle = "rgba(2, 6, 23, 0.84)";
+      ctx.fillRect(barX, barY, barW, 28);
+      ctx.strokeStyle = "#c084fc";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(barX, barY, barW, 28);
+
+      ctx.fillStyle = "#c084fc";
+      ctx.font = "700 11px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("CHANNEL", barX + 12, barY + 18);
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "400 12px monospace";
+      ctx.fillText(msg, barX + 78, barY + 18);
     },
   }),
   createLevel({
